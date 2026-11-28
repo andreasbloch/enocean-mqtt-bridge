@@ -42,6 +42,12 @@ class EnOceanReceiver(threading.Thread):
             return
 
         sender_id = "".join(f"{b:02X}" for b in pkt.sender)
+        
+        # log unknown ids
+        devices = self.devices.get(sender_id, [])
+        if not devices:
+            logging.info("[UNKNOWN] sender=%s rorg=0x%02X data=%s", sender_id, pkt.rorg," ".join(f"{b:02X}" for b in pkt.data))
+            
         for device in self.devices.get(sender_id, []):
             self._handle(pkt, device)
 
