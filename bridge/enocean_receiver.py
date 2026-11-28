@@ -23,6 +23,7 @@ class EnOceanReceiver(threading.Thread):
         self.state_store  = StateStore()
         self.secure_store = secure_store
         self._press_times = {}   # enocean_id → press start time
+        self._last_button = {}   # device name → last pressed button (for release events)
 
     # --------------------------------------------------
     # Thread loop
@@ -74,6 +75,9 @@ class EnOceanReceiver(threading.Thread):
 
         elif dtype == "switch_passthrough" and pkt.rorg == 0xF6:
             self._on_switch_passthrough(pkt, device)
+
+        elif dtype == "button" and pkt.rorg == 0xF6:
+            self._on_button(pkt, device)
 
     # --------------------------------------------------
     # RX handlers
@@ -188,6 +192,45 @@ class EnOceanReceiver(threading.Thread):
                     continue
                 self._handle_passthrough_press(db0, enocean_id, dimmer_dev, dimmer_name, sw_up, sw_down)
         return  # skip old code below
+
+    # F6-02-01 rocker codes (DB0 with energy-bow bit): 0x10 AI, 0x30 AO, 0x50 BI, 0x70 BO
+    BUTTON_NAMES = {0x10: "A_down", 0x30: "A_up", 0x50: "B_down", 0x70: "B_up"}
+
+    def _on_button(self, pkt, device):
+        """
+        F6-02-01 wall switch / push button → HA `event` entity only.
+        Publishes {"event_type": "<button>_press|release"} (not retained).
+        The release telegram (DB0=0x00) carries no button code, so the last
+        pressed button of this device is remembered.
+        """
+        name   = device["name"]
+        db0    = pkt.data[1]
+        status = pkt.data[-1]
+
+        if db0 == 0x00:
+            btn = self._last_button.pop(name, None)
+            if btn is None:
+                return
+            action = "release"
+        elif status & 0x10:      # T21 bit: real press (not a spurious release indicator)
+            btn = self.BUTTON_NAMES.get(db0)
+            if btn is None:
+                logging.debug("[BUTTON] %s ignoring unmapped code 0x%02X", name, db0)
+                return
+            self._last_button[name] = btn
+            action = "press"
+        else:
+            logging.debug("[BUTTON] %s ignoring spurious 0x%02X (status=0x%02X)",
+                          name, db0, status)
+            return
+
+        event = f"{btn}_{action}"
+        self.mqtt.client.publish(
+            f"enocean/{name}/event",
+            json.dumps({"event_type": event}),
+            retain=False,
+        )
+        logging.info("[BUTTON] %s %s", name, event)
 
     def _find_device_by_name(self, name):
         for dev_list in self.devices.values():
