@@ -17,6 +17,7 @@ from bridge.discovery_light import publish_light_discovery
 from bridge.discovery_cover import publish_cover_discovery
 from bridge.discovery_sensor import publish_sensor_discovery
 from bridge.discovery_switch import publish_switch_discovery
+from bridge.discovery_button import publish_button_discovery
 
 
 logging.basicConfig(level=logging.INFO)
@@ -108,6 +109,8 @@ def main():
                 publish_sensor_discovery(mqtt, device)
             elif device["type"] == "switch":
                 publish_switch_discovery(mqtt, device)
+            elif device["type"] == "button":
+                publish_button_discovery(mqtt, device)
 
     # -------------------------------------------------
     # Receiver (RX + MQTT handler)
@@ -164,7 +167,7 @@ def main():
             for device in device_list:
                 name  = device["name"]
                 dtype = device["type"]
-                if dtype in ("switch_passthrough",):
+                if dtype in ("switch_passthrough", "button"):
                     continue
                 state = state_store_ref.get(name)
                 if state:
@@ -187,4 +190,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main() 
+    main()
