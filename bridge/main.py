@@ -18,6 +18,7 @@ from bridge.discovery_cover import publish_cover_discovery
 from bridge.discovery_sensor import publish_sensor_discovery
 from bridge.discovery_switch import publish_switch_discovery
 from bridge.discovery_button import publish_button_discovery
+from bridge.discovery_bridge import publish_bridge_discovery
 
 
 logging.basicConfig(level=logging.INFO)
@@ -99,6 +100,9 @@ def main():
     # -------------------------------------------------
     # Discovery
     # -------------------------------------------------
+    # Bridge device first: all other devices reference it via "via_device"
+    publish_bridge_discovery(mqtt)
+
     for device_list in cfg["devices_by_id"].values():
         for device in device_list:
             if device["type"] == "light":
