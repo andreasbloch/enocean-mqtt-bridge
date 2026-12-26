@@ -33,7 +33,13 @@ class EnOceanReceiver(threading.Thread):
     def run(self):
         while True:
             pkt = self.comm.receive.get()
-            self._dispatch(pkt)
+            try:
+                self._dispatch(pkt)
+            except Exception:
+                # One bad telegram/handler must never kill the RX thread —
+                # otherwise MQTT commands keep working but no state is
+                # published any more.
+                logging.exception("[RX] Unhandled error while processing telegram")
 
     # --------------------------------------------------
     # Dispatch
@@ -51,9 +57,9 @@ class EnOceanReceiver(threading.Thread):
             logging.info("[UNKNOWN] sender=%s rorg=0x%02X data=%s", sender_id, pkt.rorg," ".join(f"{b:02X}" for b in pkt.data))
             
         for device in self.devices.get(sender_id, []):
-            self._handle(pkt, device)
+            self._handle_device(pkt, device)
 
-    def _handle(self, pkt, device):
+    def _handle_device(self, pkt, device):
         dtype  = device["type"]
         secure = device.get("secure", {}).get("enabled", False)
 
